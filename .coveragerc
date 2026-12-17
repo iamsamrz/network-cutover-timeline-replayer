@@ -1,0 +1,7 @@
+[run]
+branch = True
+parallel = True
+source = timeline
+
+[report]
+precision = 1
