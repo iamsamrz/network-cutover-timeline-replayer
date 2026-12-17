@@ -66,6 +66,25 @@ class TimelineTests(unittest.TestCase):
         titles = [line.split(" · ")[-1] for line in result.stdout.splitlines() if line.startswith("## ")]
         self.assertEqual(titles, ["PROCEED", "HOLD", "ROLL BACK"])
 
+    def test_repeated_decision_has_no_extra_transition(self):
+        events = read_json(self.paths["timeline"])
+        events.insert(1, {**events[0], "at": "2026-12-19T22:31:30-05:00"})
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "timeline.json"
+            path.write_text(json.dumps(events))
+            self.paths["timeline"] = path
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(main(self.arguments()), 0)
+            report = json.loads(output.getvalue())
+            self.assertEqual(len(report["steps"]), 4)
+            self.assertEqual(len(report["decision_changes"]), 3)
+            self.assertFalse(any(change["at"] == "2026-12-20T03:31:30+00:00"
+                                 for change in report["decision_changes"]))
+            self.assertEqual(report["steps"][1]["verification"]["status"], "verified")
+            with contextlib.redirect_stdout(io.StringIO()) as rendered:
+                self.assertEqual(main([*self.arguments(), "--format", "markdown"]), 0)
+            self.assertEqual(rendered.getvalue().count("Evidence verification: **VERIFIED**"), 4)
+
     def test_bad_events_and_order(self):
         inputs = list(self.paths.values())[1:]
         for events in [
